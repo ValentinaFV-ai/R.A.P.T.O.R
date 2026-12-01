@@ -18,8 +18,8 @@ def nifti(f):
     return im
 
 def panel(pid, date, key, example=False):
-    st.caption(f'{pid} | {date} — upload files for this exact examination')
-    with st.expander('How to upload images and link pathology', expanded=True):
+    st.caption(f'{pid} | {date}' + (' — bundled example imaging' if example else ' — upload files for this exact examination'))
+    with st.expander('How to upload images and link pathology', expanded=not example):
         st.markdown("""1. Select the MRI sequence and upload its 3D `.nii` or `.nii.gz` volume.
 2. Upload an integer lesion mask (background 0, each lesion a distinct positive integer). Optionally upload the gland mask. Files must already share physical coordinates.
 3. Download the pathology mapping template and fill one row per lesion mask value.
@@ -38,7 +38,7 @@ def panel(pid, date, key, example=False):
 
 Red = verified cancer; green = verified benign biopsy; amber = unknown/unverified. Affine resampling is not registration. Do not infer biopsy matching from patient ID alone. Mask values cannot be edited here; correct the source mapping file and re-upload if needed.""")
     seq=st.selectbox('Sequence',['T2-weighted','High-b DWI','ADC'],key=key+'seq')
-    demo=False if example else st.checkbox('Illustrative synthetic volume',key=key+'demo')
+    demo=False if example else st.checkbox('Illustrative synthetic volume',value=key.startswith('synthetic_preview_'),key=key+'demo')
     if example:
         from pathlib import Path
         root=Path(__file__).parent/'data/example_case'
@@ -54,7 +54,9 @@ Red = verified cancer; green = verified benign biopsy; amber = unknown/unverifie
             if not mask.any(): st.warning('Selected contour is not represented on this sequence grid. Try T2-weighted.')
             gland=resample_from_to(nib.load(str(root/'gland.nii.gz')),im,order=0).get_fdata()>0
             rows=pd.DataFrame([[('Original A1' if choice=='Original PROMIS contour' else 'Clara lesion'),1,'DEMO ONLY','1','3+4=7','SYNTHETIC: prostatic adenocarcinoma, ISUP Grade Group 2; any cancer positive; clinically significant cancer positive.',False]],columns=FIELDS)
-        except Exception as e:st.error(str(e));return
+        except Exception as e:
+            st.error(f'Bundled MRI could not be loaded from data/example_case: {e}')
+            return
     elif demo:
         x,y,z=np.mgrid[-1:1:96j,-1:1:96j,-1:1:24j]; rng=np.random.default_rng(7)
         gland=(x*x/.42**2+(y+.12)**2/.32**2+z*z/.8**2)<1
@@ -113,9 +115,21 @@ Red = verified cancer; green = verified benign biopsy; amber = unknown/unverifie
         else:st.info('No matched pathology.')
     if not example:st.download_button('Export edited mapping',rows.to_csv(index=False),'reviewed_mapping.csv',key=key+'export')
 
-def viewer(pid, dates):
+def viewer(pid, dates, preview=False):
     st.subheader('Interactive radiology–pathology viewer')
     st.caption('PROMIS integration workspace • no automatic biopsy matching • research only')
+    if preview:
+        source=st.radio('Imaging source',['Bundled example patient MRI','Upload custom patient','Illustrative synthetic demonstration'],key='preview_source')
+        if source=='Bundled example patient MRI':
+            st.info('One actual MRI examination. No longitudinal follow-up supplied.')
+            panel('P-10104751','Single examination (date unknown)','bundled_preview_',example=True)
+            return
+        if source=='Upload custom patient':
+            panel('Custom patient','Uploaded examination','custom_preview_')
+            return
+        st.session_state.setdefault('synthetic_preview_demo',True)
+        panel('Synthetic example','Illustrative examination','synthetic_preview_')
+        return
     dates=list(dates);compare=st.checkbox('Compare two examinations',disabled=len(dates)<2,key='compare'+pid)
     if compare:
         a,b=st.columns(2)
