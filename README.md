@@ -1,0 +1,3 @@
+# RAPTOR V15
+Replace root app.py, viewer.py, integration.py, benchmarks.py, requirements.txt and README.md. Keep existing assets, data/example_case and .streamlit.
+Run the supplied notebook in Colab with its configured imaging and biopsy files, then upload lesion_rad_path.csv. Raw PROMIS radiology and zone pathology files are accepted separately; no manual verification gate. Independent matched prediction/reference CSV is required for diagnostic metrics. The bundled patient biopsy summary is patient-level, not spatial lesion confirmation. No hypothetical Gleason score is shown. MRI volumes are computed from native masks. No clinical use.
