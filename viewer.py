@@ -46,9 +46,14 @@ Red = verified cancer; green = verified benign biopsy; amber = unknown/unverifie
         try:
             im=nib.as_closest_canonical(nib.load(str(root/({'T2-weighted':'t2.nii.gz','High-b DWI':'dwi.nii.gz','ADC':'adc.nii.gz'}[seq]))))
             a=im.get_fdata(dtype=np.float32)
-            mask=np.rint(resample_from_to(nib.load(str(root/'lesion_a1.nii.gz')),im,order=0).get_fdata()).astype(int)
+            choice=st.radio('Lesion contour',['Clara segmentation','Original PROMIS contour','Compare both'],key=key+'contour',horizontal=True)
+            clara=resample_from_to(nib.load(str(root/'clara_lesion.nii.gz')),im,order=0).get_fdata()>0
+            original=resample_from_to(nib.load(str(root/'lesion_a1.nii.gz')),im,order=0).get_fdata()>0
+            mask=(original if choice=='Original PROMIS contour' else clara).astype(int)
+            st.caption('Clara segmentation and original annotation are separate masks; correspondence to biopsy is hypothetical.')
+            if not mask.any(): st.warning('Selected contour is not represented on this sequence grid. Try T2-weighted.')
             gland=resample_from_to(nib.load(str(root/'gland.nii.gz')),im,order=0).get_fdata()>0
-            rows=pd.DataFrame([['A1',1,'DEMO ONLY','1','3+4=7','SYNTHETIC: prostatic adenocarcinoma, ISUP Grade Group 2; any cancer positive; clinically significant cancer positive.',False]],columns=FIELDS)
+            rows=pd.DataFrame([[('Original A1' if choice=='Original PROMIS contour' else 'Clara lesion'),1,'DEMO ONLY','1','3+4=7','SYNTHETIC: prostatic adenocarcinoma, ISUP Grade Group 2; any cancer positive; clinically significant cancer positive.',False]],columns=FIELDS)
         except Exception as e:st.error(str(e));return
     elif demo:
         x,y,z=np.mgrid[-1:1:96j,-1:1:96j,-1:1:24j]; rng=np.random.default_rng(7)
@@ -79,11 +84,14 @@ Red = verified cancer; green = verified benign biopsy; amber = unknown/unverifie
         except Exception as e:st.error(str(e));return
     rows=st.data_editor(rows,disabled=True if example else ['mask_value'],key=key+'edit'+str(demo)+str(date)+str(hash(rows.to_csv(index=False))),hide_index=True)
     confirmed=st.checkbox('I checked spatial alignment and pathology mapping',key=key+'confirm'+str(hash(rows.to_csv(index=False)))+str(hash(mask.tobytes()))) if not demo and not example else bool(demo)
-    sl=st.slider('Axial slice',0,a.shape[2]-1,int(np.argmax(np.count_nonzero(mask,axis=(0,1)))) if example else a.shape[2]//2,key=key+'slice'+str(a.shape));show=st.checkbox('Show contours',True,key=key+'show')
+    sl=st.slider('Axial slice',0,a.shape[2]-1,int(np.argmax(np.count_nonzero(mask,axis=(0,1)))) if example else a.shape[2]//2,key=key+'slice'+str(a.shape)+(choice if example else '')+seq);show=st.checkbox('Show contours',True,key=key+'show')
     img=a[:,:,sl].T; finite=img[np.isfinite(img)];lo,hi=np.percentile(finite,[2,98]) if finite.size else (0,1)
     fig=go.Figure(go.Heatmap(z=img,colorscale='Gray',zmin=lo,zmax=max(hi,lo+1e-6),showscale=False,hoverinfo='skip'))
     if show:
         for c in find_contours(gland[:,:,sl].T.astype(float),.5):fig.add_trace(go.Scatter(x=c[:,1],y=c[:,0],mode='lines',line=dict(color='#60a5fa',dash='dot'),hoverinfo='skip',showlegend=False))
+        if example and choice=='Compare both':
+            for c in find_contours(np.pad(original[:,:,sl].T.astype(float),1),.5):
+                fig.add_trace(go.Scatter(x=c[:,1]-1,y=c[:,0]-1,mode='lines',line=dict(color='#c084fc',width=2,dash='dash'),name='Original PROMIS contour',hoverinfo='name',showlegend=True))
         for val in np.unique(mask[:,:,sl]):
             if val<=0:continue
             match=rows[rows.mask_value==val];r=match.iloc[0] if len(match)==1 else None
@@ -95,7 +103,7 @@ Red = verified cancer; green = verified benign biopsy; amber = unknown/unverifie
             if example and r is not None:
                 detail='SYNTHETIC PATHOLOGY — NOT VERIFIED<br>Gleason 3+4=7 · ISUP Grade Group 2<br>Hypothetical prostatic adenocarcinoma<br>Any cancer: positive · csPCa: positive'
             for c in find_contours(np.pad((mask[:,:,sl].T==val).astype(float),1),.5):
-                fig.add_trace(go.Scatter(x=c[:,1]-1,y=c[:,0]-1,mode='lines',fill='toself',fillcolor='rgba(255,255,255,0.08)',line=dict(color=color,width=2),name='Lesion '+label,hoveron='fills+points',text=detail,hoverinfo='name+text',showlegend=False))
+                fig.add_trace(go.Scatter(x=c[:,1]-1,y=c[:,0]-1,mode='lines',fill='toself',fillcolor='rgba(255,255,255,0.08)',line=dict(color=color,width=2),name='Lesion '+label,hoveron='fills+points',text=detail,hoverinfo='name+text',showlegend=example))
     fig.update_layout(template='plotly_dark',height=420,margin=dict(l=0,r=0,t=10,b=0),xaxis=dict(visible=False),yaxis=dict(visible=False,scaleanchor='x'),hovermode='closest')
     st.plotly_chart(fig,use_container_width=True,key=key+'plot');st.caption('Hover contour on desktop; tap on touch devices. Use the selector below if hover is unavailable.')
     labels=[int(v) for v in np.unique(mask) if v>0]
