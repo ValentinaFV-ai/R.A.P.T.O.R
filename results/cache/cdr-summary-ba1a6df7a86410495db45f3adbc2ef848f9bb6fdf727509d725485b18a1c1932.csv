@@ -1,0 +1,5 @@
+source,endpoint,detected,total_lesions,cdr_percent
+Clara,Any cancer (GG≥1),13,24,54.166666666666664
+Clara,csPCa (GG≥2),8,24,33.333333333333336
+PROMIS,Any cancer (GG≥1),0,0,
+PROMIS,csPCa (GG≥2),0,0,
