@@ -3,6 +3,8 @@
 # Disclaimer
 The github repo is not fully updated due to issues with uploading via VPN. The google drive has all required files to run the demo. Please use the One-step Google Colab launch below to run the demonstration.
 
+Google Colab link: https://drive.google.com/file/d/1xOyqB2TuEbT7CGrEamEZbeKr7qusU7KM/view?usp=drive_link 
+
 # Dual first-30 demos
 The landing screen asks the user to open either the prostate cancer or breast cancer demo before loading any analysis dependencies. Both demos are limited to 30 patients.
 Prostate uses the first 30 patients in RAPTOR_first100_manifest.csv plus the consolidated RAPTOR_prostate_first30_pathology.csv.
