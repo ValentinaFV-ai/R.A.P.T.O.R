@@ -2,6 +2,51 @@ from pathlib import Path
 import tempfile, json, ast, re, runpy
 import pandas as pd
 
+import os
+import shutil
+
+def mri_root(root):
+    configured = os.environ.get("RAPTOR_MRI_ROOT")
+    if configured:
+        return Path(configured).expanduser().resolve()
+    root = Path(root)
+    candidates = [
+        root / "data" / "PROMIS",
+        root / "data" / "PROMIS" / "MRI",
+        root / "data" / "MRI",
+    ]
+    return next((path.resolve() for path in candidates
+                 if (path / "P-10104751" / "t2.nii.gz").is_file()),
+                candidates[0].resolve())
+
+
+def patient_mri_dir(root, pid):
+    source = mri_root(root) / pid
+    folder = source
+
+    # Colab's mounted Google Drive is convenient but slow for repeated reads of
+    # compressed NIfTI files.  When a launcher supplies RAPTOR_LOCAL_MRI_CACHE,
+    # copy only the selected patient to local disk on first use.  Subsequent
+    # Streamlit reruns and analysis actions use the local copy automatically.
+    cache_root = os.environ.get("RAPTOR_LOCAL_MRI_CACHE")
+    if cache_root and source.is_dir():
+        cached = Path(cache_root).expanduser().resolve() / pid
+        if not cached.is_dir():
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(source, cached, dirs_exist_ok=True)
+        folder = cached
+
+    # Preserve the original bundled example as a
+    # fallback when no external directory is configured.
+    if (
+        not os.environ.get("RAPTOR_MRI_ROOT")
+        and pid == "P-10104751"
+        and not folder.exists()
+    ):
+        folder = Path(root) / "data" / "example_case"
+
+    return folder
+
 def run_pipeline(rad, zones, root):
     root=Path(root).resolve()
     with tempfile.TemporaryDirectory(prefix="raptor-") as tmp:
@@ -13,8 +58,7 @@ def run_pipeline(rad, zones, root):
             if not value: return ''
             name=Path(str(value).replace('\\','/')).name
             if not name.endswith(('.nii','.nii.gz')): return ''
-            folder=root/'data'/'MRI'/pid
-            if pid=='P-10104751' and not folder.exists(): folder=root/'data'/'example_case'
+            folder=patient_mri_dir(root, pid)
             return str(folder/name)
         for i,r in d.iterrows():
             pid=str(r['patientID'])
